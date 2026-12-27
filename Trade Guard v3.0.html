@@ -1,0 +1,199 @@
+<meta name='viewport' content='width=device-width, initial-scale=1'/><!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trade Guard – Offline + Cloud</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#121d30;--line:#26364f;--txt:#e8eef8;--muted:#9fb0c8;--accent:#48c6a9;--red:#ff6b75;--yellow:#f4c96b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:15px system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:920px;margin:auto;padding:18px}.hero{padding:18px 0}.hero h1{margin:0;font-size:27px}.muted{color:var(--muted)}.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin:14px 0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.stat{background:#0e1829;border:1px solid var(--line);border-radius:12px;padding:12px}.stat b{display:block;font-size:20px;margin-top:5px}
+label{display:block;color:var(--muted);font-size:13px;margin:9px 0 5px}input,select,textarea,button{width:100%;border-radius:9px;border:1px solid var(--line);background:#0b1526;color:var(--txt);padding:11px;font:inherit}textarea{min-height:72px;resize:vertical}button{background:var(--accent);color:#061a17;font-weight:700;border:0;cursor:pointer;margin-top:10px}button.secondary{background:#26364f;color:var(--txt)}button.danger{background:#5a2631;color:#fff}button:disabled{opacity:.5;cursor:not-allowed}
+.row{display:flex;gap:10px;align-items:center}.row>*{flex:1}.status{padding:9px 11px;border-radius:9px;background:#0e1829;border:1px solid var(--line);font-size:13px}.good{color:var(--accent)}.bad{color:var(--red)}.trade{border-top:1px solid var(--line);padding:12px 0;display:flex;justify-content:space-between;gap:10px}.trade small{display:block;color:var(--muted);margin-top:4px}.positive{color:var(--accent)}.negative{color:var(--red)}.hidden{display:none}.notice{font-size:13px;color:var(--muted);line-height:1.5}
+@media(max-width:620px){main{padding:12px}.grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.hero h1{font-size:23px}}
+</style>
+</head>
+<body>
+<main>
+  <header class="hero">
+    <div class="muted">OFFLINE-FIRST TRADING JOURNAL</div>
+    <h1>🛡️ Trade Guard</h1>
+    <p class="muted">Your trades save on this device first. Sign in to sync them across your phone and laptop.</p>
+  </header>
+
+  <section class="panel">
+    <h2 style="margin-top:0">Cloud account</h2>
+    <div id="cloudStatus" class="status">Checking connection…</div>
+    <div class="grid">
+      <div><label for="email">Email</label><input id="email" type="email" autocomplete="email" placeholder="you@example.com"></div>
+      <div><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" placeholder="Firebase account password"></div>
+    </div>
+    <div class="row">
+      <button id="loginBtn">Login</button><button id="signupBtn" class="secondary">Create account</button>
+    </div>
+    <div class="row">
+      <button id="syncBtn" class="secondary">Sync now</button><button id="logoutBtn" class="danger">Logout</button>
+    </div>
+    <p class="notice">Use the same email and password on both devices. If you are offline, journaling still works; cloud sync waits until internet returns. Firebase Email/Password sign-in must be enabled in your project.</p>
+  </section>
+
+  <section class="panel">
+    <h2 style="margin-top:0">Add trade</h2>
+    <div class="grid">
+      <div><label for="instrument">Instrument</label><input id="instrument" value="XAUUSD"></div>
+      <div><label for="result">Net P&amp;L (AED)</label><input id="result" type="number" step="0.01" placeholder="e.g. 12.50"></div>
+      <div><label for="setup">Setup</label><select id="setup"><option>SMC</option><option>FVG</option><option>Order Block</option><option>Liquidity Sweep</option><option>Other</option></select></div>
+      <div><label for="mood">Mindset</label><select id="mood"><option>Calm</option><option>Confident</option><option>Fearful</option><option>Greedy</option><option>Revenge</option></select></div>
+    </div>
+    <label for="notes">Notes</label><textarea id="notes" placeholder="Why did you take this trade? Did you follow your plan?"></textarea>
+    <button id="addBtn">Save trade on this device</button>
+  </section>
+
+  <section class="stats">
+    <div class="stat"><span class="muted">Total trades</span><b id="total">0</b></div>
+    <div class="stat"><span class="muted">Net P&amp;L (AED)</span><b id="pnl">0.00</b></div>
+    <div class="stat"><span class="muted">Win rate</span><b id="winrate">0%</b></div>
+  </section>
+
+  <section class="panel">
+    <div class="row"><h2 style="margin:0">Trade journal</h2><button id="exportBtn" class="secondary">Export backup</button></div>
+    <div id="tradeList" class="muted" style="margin-top:10px">No trades yet.</div>
+    <label for="importFile">Restore backup (JSON)</label><input id="importFile" type="file" accept=".json,application/json">
+  </section>
+  <p class="notice">Important: This is a journal and discipline tool, not an automated broker control. It cannot stop or modify orders in Exness. Keep regular JSON backups. Cloud access is protected by your Firebase Authentication account and the database rules you configured.</p>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+<script>
+(() => {
+  "use strict";
+  const firebaseConfig = {
+    apiKey: "AIzaSyAOYf9tDds6B99LijetU4dHOzL7dJAVJQM",
+    authDomain: "trade-guard-1502d.firebaseapp.com",
+    databaseURL: "https://trade-guard-1502d-default-rtdb.firebaseio.com",
+    projectId: "trade-guard-1502d",
+    appId: ""
+  };
+  const STORAGE_KEY = "tradeGuardHybrid_v1";
+  let trades = loadLocal();
+  let currentUser = null;
+  let syncBusy = false;
+
+  const $ = id => document.getElementById(id);
+  function loadLocal(){
+    try { const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); return Array.isArray(parsed) ? parsed : []; }
+    catch(e){ return []; }
+  }
+  function saveLocal(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(trades)); render(); }
+  function setStatus(message, good=false){ $("cloudStatus").innerHTML = `<span class="${good?'good':'bad'}">${escapeHtml(message)}</span>`; }
+  function escapeHtml(value){ return String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+  function id(){ return (crypto && crypto.randomUUID) ? crypto.randomUUID() : "tg-"+Date.now()+"-"+Math.random().toString(36).slice(2); }
+  function render(){
+    const total = trades.length, pnl = trades.reduce((s,t)=>s+(Number(t.pnl)||0),0);
+    const wins = trades.filter(t=>Number(t.pnl)>0).length;
+    $("total").textContent = total;
+    $("pnl").textContent = pnl.toFixed(2);
+    $("pnl").className = pnl>=0 ? "positive" : "negative";
+    $("winrate").textContent = (total ? wins/total*100 : 0).toFixed(1)+"%";
+    const sorted = [...trades].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+    $("tradeList").innerHTML = sorted.length ? sorted.map(t => `
+      <div class="trade">
+        <div><b>${escapeHtml(t.instrument)}</b><small>${escapeHtml(t.setup)} · ${escapeHtml(t.mood)} · ${new Date(t.createdAt).toLocaleString()}</small><small>${escapeHtml(t.notes||"")}</small></div>
+        <div style="text-align:right"><b class="${Number(t.pnl)>=0?'positive':'negative'}">${Number(t.pnl)>=0?'+':''}${Number(t.pnl).toFixed(2)} AED</b><button class="danger" style="padding:6px 9px;margin-top:7px;width:auto" data-delete="${escapeHtml(t.id)}">Delete</button></div>
+      </div>`).join("") : "No trades yet.";
+    document.querySelectorAll("[data-delete]").forEach(btn=>btn.addEventListener("click",()=>deleteTrade(btn.dataset.delete)));
+  }
+  function deleteTrade(tradeId){
+    const t = trades.find(x=>x.id===tradeId);
+    if(!t) return;
+    t.deletedAt = Date.now(); t.updatedAt = Date.now();
+    saveLocal();
+    if(navigator.onLine && currentUser) syncCloud();
+  }
+  $("addBtn").addEventListener("click",()=>{
+    const pnl = Number($("result").value);
+    if($("result").value.trim()==="" || !Number.isFinite(pnl)){ alert("Please enter a valid net P&L."); return; }
+    const now = Date.now();
+    trades.push({id:id(),instrument:$("instrument").value.trim()||"XAUUSD",pnl,setup:$("setup").value,mood:$("mood").value,notes:$("notes").value.trim(),createdAt:now,updatedAt:now});
+    saveLocal(); $("result").value=""; $("notes").value="";
+    if(navigator.onLine && currentUser) syncCloud();
+  });
+  $("exportBtn").addEventListener("click",()=>{
+    const blob = new Blob([JSON.stringify({app:"Trade Guard",version:1,exportedAt:new Date().toISOString(),trades},null,2)],{type:"application/json"});
+    const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="trade-guard-backup.json";a.click();URL.revokeObjectURL(a.href);
+  });
+  $("importFile").addEventListener("change",async e=>{
+    const file=e.target.files[0]; if(!file)return;
+    try{
+      const data=JSON.parse(await file.text()); const incoming=Array.isArray(data)?data:data.trades;
+      if(!Array.isArray(incoming)) throw new Error("Invalid backup format");
+      const map=new Map(trades.map(t=>[t.id,t]));
+      incoming.forEach(t=>{if(t && t.id) {const old=map.get(t.id);if(!old || (t.updatedAt||0)>(old.updatedAt||0)) map.set(t.id,t);}});
+      trades=[...map.values()];saveLocal();if(currentUser)syncCloud();alert("Backup imported.");
+    }catch(err){alert("Could not import: "+err.message);}
+    e.target.value="";
+  });
+  function mergeTrades(local,remote){
+    const map=new Map();
+    [...(remote||[]),...(local||[])].forEach(t=>{
+      if(!t || !t.id)return;
+      const old=map.get(t.id);
+      if(!old || (t.updatedAt||t.createdAt||0) >= (old.updatedAt||old.createdAt||0)) map.set(t.id,t);
+    });
+    return [...map.values()];
+  }
+  async function syncCloud(){
+    if(!currentUser){setStatus("Offline/local mode. Login to enable cloud sync.");return;}
+    if(!navigator.onLine){setStatus("Offline: trades saved on this device. Sync pending.");return;}
+    if(syncBusy)return;
+    syncBusy=true; $("syncBtn").disabled=true; setStatus("Syncing…");
+    try{
+      const ref=firebase.database().ref("users/"+currentUser.uid+"/trades");
+      const snap=await ref.once("value");
+      const remote=snap.val()||{};
+      const remoteList=Object.values(remote);
+      const merged=mergeTrades(trades,remoteList);
+      const visible=merged.filter(t=>!t.deletedAt);
+      const payload={}; merged.forEach(t=>payload[t.id]=t);
+      await ref.set(payload);
+      trades=merged; saveLocal();
+      setStatus("Cloud synced successfully · "+visible.length+" active trades",true);
+    }catch(err){
+      console.error(err);
+      setStatus("Sync failed: "+(err.message||"Check Firebase settings/rules"));
+    }finally{syncBusy=false;$("syncBtn").disabled=false;}
+  }
+  $("loginBtn").addEventListener("click",async()=>{
+    const email=$("email").value.trim(),password=$("password").value;
+    if(!email||!password){alert("Enter email and password.");return;}
+    try{await firebase.auth().signInWithEmailAndPassword(email,password);}
+    catch(err){setStatus("Login failed: "+err.message);}
+  });
+  $("signupBtn").addEventListener("click",async()=>{
+    const email=$("email").value.trim(),password=$("password").value;
+    if(!email||!password){alert("Enter email and password.");return;}
+    if(password.length<6){alert("Firebase password must be at least 6 characters.");return;}
+    try{await firebase.auth().createUserWithEmailAndPassword(email,password);}
+    catch(err){setStatus("Account creation failed: "+err.message);}
+  });
+  $("logoutBtn").addEventListener("click",()=>firebase.auth().signOut());
+  $("syncBtn").addEventListener("click",syncCloud);
+  window.addEventListener("online",()=>{setStatus("Internet available. Checking cloud sync…");if(currentUser)syncCloud();});
+  window.addEventListener("offline",()=>setStatus("Offline: local journaling is available."));
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden && currentUser && navigator.onLine)syncCloud();});
+  try{
+    firebase.initializeApp(firebaseConfig);
+    firebase.auth().onAuthStateChanged(user=>{
+      currentUser=user;
+      if(user){setStatus("Signed in as "+user.email+" · preparing sync",true);syncCloud();}
+      else setStatus(navigator.onLine?"Not signed in. Local mode is ready.":"Offline: local mode is ready.");
+    });
+  }catch(err){setStatus("Firebase initialization error: "+err.message);}
+  render();
+})();
+</script>
+</body>
+</html>
